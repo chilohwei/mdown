@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="ceramic" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FDFCFB"/>
+      <stop offset="100%" stop-color="#F2EFEA"/>
+    </linearGradient>
+    <filter id="macosShadow" x="-15%" y="-15%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="14" stdDeviation="22" flood-color="#0F1118" flood-opacity="0.18"/>
+    </filter>
+  </defs>
+
+  <!-- Apple HIG 824x824 squircle at (100,100) with transparent exterior -->
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#ceramic)" filter="url(#macosShadow)"/>
+  <rect x="101" y="101" width="822" height="822" rx="185" fill="none" stroke="#000000" stroke-opacity="0.06" stroke-width="2"/>
+
+  <!-- Minimalist Zen Ink 'M' Stroke -->
+  <path d="M 308 668 L 308 364 L 482 562 L 656 364 L 656 612"
+        fill="none"
+        stroke="#22252F"
+        stroke-width="56"
+        stroke-linecap="round"
+        stroke-linejoin="round"/>
+
+  <!-- Poised Tangerine Seal Dot -->
+  <circle cx="718" cy="664" r="36" fill="#E56829"/>
+</svg>
