@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { mermaidSvgCache, renderMarkdownSync } from "../lib/markdown";
 import { WorkspaceService } from "../mygo";
+import { useI18n } from "../lib/i18n";
 import { cn } from "../lib/utils";
 
 interface MarkdownPreviewProps {
@@ -25,6 +26,7 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
   markdown, noteDir, mediaBaseUrl, isDark, fontSize = 15.5, lineHeight = 1.82, maxWidth = "920px", editorFont = "sans",
   className, onToggleTask, scrollRef, onScroll, onClickEdit,
 }) => {
+  const { t } = useI18n();
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const html = useMemo(() => renderMarkdownSync(markdown, noteDir, mediaBaseUrl, isDark), [markdown, noteDir, mediaBaseUrl, isDark]);
@@ -72,20 +74,22 @@ export const MarkdownPreview: React.FC<MarkdownPreviewProps> = ({
       img.onclick = (e) => { e.stopPropagation(); const s = img.getAttribute("src"); if (s) setLightboxSrc(s); };
     });
     el.querySelectorAll<HTMLPreElement>("pre").forEach((pre) => {
-      if (pre.querySelector(".md-copy-btn")) return;
-      pre.classList.add("group");
-      const btn = document.createElement("button");
-      btn.className = "md-copy-btn opacity-0 group-hover:opacity-100 absolute top-2 right-2 px-2 py-0.5 text-[11px] font-medium rounded bg-background/85 border border-border/80 text-muted-foreground hover:text-foreground transition cursor-pointer";
-      btn.textContent = "Copy";
+      let btn = pre.querySelector<HTMLButtonElement>(".md-copy-btn");
+      if (!btn) {
+        pre.classList.add("group");
+        btn = document.createElement("button");
+        btn.className = "md-copy-btn opacity-0 group-hover:opacity-100 absolute top-2 right-2 px-2 py-0.5 text-[11px] font-medium rounded bg-background/85 border border-border/80 text-muted-foreground hover:text-foreground transition cursor-pointer";
+        pre.appendChild(btn);
+      }
+      btn.textContent = t.copy;
       btn.onclick = (e) => {
         e.stopPropagation();
         navigator.clipboard?.writeText(pre.querySelector("code")?.textContent || "");
-        btn.textContent = "Copied";
-        setTimeout(() => { btn.textContent = "Copy"; }, 1200);
+        if (btn) btn.textContent = t.copied;
+        setTimeout(() => { if (btn) btn.textContent = t.copy; }, 1200);
       };
-      pre.appendChild(btn);
     });
-  }, [html, isDark, onToggleTask]);
+  }, [html, isDark, onToggleTask, t.copy, t.copied]);
 
   const fontVar = editorFont === "serif" ? "var(--font-serif)" : editorFont === "mono" ? "var(--font-mono)" : "var(--font-sans)";
   return (

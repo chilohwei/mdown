@@ -48,6 +48,7 @@ type UploadConfig struct {
 }
 
 type AppSettings struct {
+	Language     string              `json:"language"`
 	Theme        string              `json:"theme"`
 	ColorTheme   string              `json:"colorTheme"`
 	PageWidth    string              `json:"pageWidth"`
@@ -67,7 +68,7 @@ type AppSettings struct {
 
 func defaultSettings() AppSettings {
 	return AppSettings{
-		Theme: "system", ColorTheme: "tangerine", PageWidth: "wide", LineHeight: "normal", DefaultView: "preview",
+		Language: "system", Theme: "system", ColorTheme: "tangerine", PageWidth: "wide", LineHeight: "normal", DefaultView: "preview",
 		FontSize: 15, EditorFont: "sans", ViewMode: "preview", AutoSave: true, Folders: []string{}, SortOrders: map[string][]string{},
 		Upload: UploadConfig{
 			Provider: "local", AssetsDir: "assets",
@@ -82,6 +83,11 @@ func defaultSettings() AppSettings {
 func normalizeSettings(c *AppSettings) {
 	if c.FontSize < 12 || c.FontSize > 24 {
 		c.FontSize = 15
+	}
+	switch c.Language {
+	case "system", "zh-CN", "zh-TW", "en", "ja", "ko":
+	default:
+		c.Language = "system"
 	}
 	if c.Theme != "light" && c.Theme != "dark" && c.Theme != "system" {
 		c.Theme = "system"
@@ -127,6 +133,65 @@ func cloneSortOrders(in map[string][]string) map[string][]string {
 		}
 	}
 	return out
+}
+
+func activeDialogLocale() string {
+	lang := settingsStore.Load().Language
+	if lang != "" && lang != "system" {
+		return lang
+	}
+	for _, env := range []string{os.Getenv("LC_ALL"), os.Getenv("LANG")} {
+		l := strings.ToLower(env)
+		if strings.HasPrefix(l, "zh_tw") || strings.HasPrefix(l, "zh_hk") || strings.Contains(l, "hant") {
+			return "zh-TW"
+		}
+		if strings.HasPrefix(l, "zh") {
+			return "zh-CN"
+		}
+		if strings.HasPrefix(l, "ja") {
+			return "ja"
+		}
+		if strings.HasPrefix(l, "ko") {
+			return "ko"
+		}
+	}
+	if out, err := exec.Command("defaults", "read", "-g", "AppleLanguages").Output(); err == nil {
+		for _, line := range strings.Split(strings.ToLower(string(out)), "\n") {
+			t := strings.Trim(strings.TrimSpace(line), `",()`)
+			if t == "" {
+				continue
+			}
+			if strings.HasPrefix(t, "zh-hant") || strings.HasPrefix(t, "zh-tw") || strings.HasPrefix(t, "zh-hk") {
+				return "zh-TW"
+			}
+			if strings.HasPrefix(t, "zh") {
+				return "zh-CN"
+			}
+			if strings.HasPrefix(t, "ja") {
+				return "ja"
+			}
+			if strings.HasPrefix(t, "ko") {
+				return "ko"
+			}
+			return "en"
+		}
+	}
+	return "en"
+}
+
+func trDialog(enStr, zhCNStr, zhTWStr, jaStr, koStr string) string {
+	switch activeDialogLocale() {
+	case "zh-CN":
+		return zhCNStr
+	case "zh-TW":
+		return zhTWStr
+	case "ja":
+		return jaStr
+	case "ko":
+		return koStr
+	default:
+		return enStr
+	}
 }
 
 type SettingsStore struct {

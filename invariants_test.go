@@ -278,6 +278,38 @@ func TestProp_SaveSettings_NeverClobbersMountedFolders(t *testing.T) {
 	}
 }
 
+// Invariant 7: detectSlideDeck never triggers false positives on prose articles with horizontal rules, while recognizing genuine slide decks.
+func TestProp_DetectSlideDeck_NoFalsePositivesOnArticles(t *testing.T) {
+	// Long prose articles with 1..6 `---` section breaks must never be misclassified as PPT decks.
+	err := quick.Check(func(seed string, hrCount uint8) bool {
+		n := int(hrCount%6) + 1
+		para := strings.Repeat("Long-form technical paragraph line with detailed architecture notes and code discussion.\n", 18)
+		var sections []string
+		for i := 0; i <= n; i++ {
+			sections = append(sections, fmt.Sprintf("## Chapter %d (%s)\n\n%s", i+1, cleanToken(seed), para))
+		}
+		article := strings.Join(sections, "\n---\n\n")
+		_, body := parseFrontmatterTitle(article)
+		return !detectSlideDeck(article, body)
+	}, &quick.Config{MaxCount: 300})
+	if err != nil {
+		t.Fatalf("prose article misclassified as PPT slide deck: %v", err)
+	}
+
+	// Explicit YAML frontmatter (`slides: true`, `marp: true`, `type: ppt`) or slide directives always qualify.
+	for _, positive := range []string{
+		"---\ntitle: Deck\nslides: true\n---\n# Intro\n\n---\n\n## Next",
+		"---\nmarp: true\n---\n# Slide 1\n---\n# Slide 2",
+		"# Slide 1\n<!-- note: speaker cue -->\n---\n## Slide 2",
+		"# Title Slide\nSubtitle\n---\n## Problem\n- Point A\n- Point B\n---\n## Architecture\n- Fast\n- Local\n---\n## Thank You\nQuestions?",
+	} {
+		_, body := parseFrontmatterTitle(positive)
+		if !detectSlideDeck(positive, body) {
+			t.Fatalf("expected genuine slide deck to be detected:\n%s", positive)
+		}
+	}
+}
+
 func seedBenchmarkNotes(tb testing.TB, count int) string {
 	root := tb.TempDir()
 	chunk := strings.Repeat("MDown local-first Markdown prose with **bold**, `inline code`, and 中文排版测试段落。\n", 180)

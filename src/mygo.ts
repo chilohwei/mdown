@@ -5,6 +5,7 @@ import { bind, event } from "mygo-runtime";
 // ---- Types ----
 
 export interface AppSettings {
+  language: string;
   theme: string;
   colorTheme: string;
   pageWidth: string;

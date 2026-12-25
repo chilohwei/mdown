@@ -41,6 +41,8 @@ export const IconSplit: React.FC<IconProps> = (p) => <S {...p}><rect x="1.8" y="
 export const IconExport: React.FC<IconProps> = (p) => <S {...p}><path d="M8 9.6V2.4M5.3 5 8 2.3 10.7 5M3.2 8.2v4a1.4 1.4 0 0 0 1.4 1.4h6.8a1.4 1.4 0 0 0 1.4-1.4v-4" /></S>;
 export const IconPalette: React.FC<IconProps> = (p) => <S {...p}><path d="M8 2a6 6 0 0 0 0 12 1.3 1.3 0 0 0 1.3-1.3c0-.3-.1-.6-.3-.9-.2-.3-.2-.7 0-1 .2-.3.5-.4.9-.4h1.4A2.7 2.7 0 0 0 14 7.7C14 4.5 11.3 2 8 2Z" /><circle cx="5.3" cy="6.5" r=".75" fill="currentColor" stroke="none" /><circle cx="7.8" cy="4.8" r=".75" fill="currentColor" stroke="none" /><circle cx="10.5" cy="6.3" r=".75" fill="currentColor" stroke="none" /></S>;
 export const IconCommand: React.FC<IconProps> = (p) => <S {...p}><path d="M5.2 3.5a1.7 1.7 0 1 0-1.7 1.7h9a1.7 1.7 0 1 0-1.7-1.7v9a1.7 1.7 0 1 0 1.7-1.7h-9a1.7 1.7 0 1 0 1.7 1.7v-9Z" /></S>;
+export const IconFocus: React.FC<IconProps> = (p) => <S {...p}><path d="M2.5 5.2V3.6A1.1 1.1 0 0 1 3.6 2.5h1.6M10.8 2.5h1.6a1.1 1.1 0 0 1 1.1 1.1v1.6M13.5 10.8v1.6a1.1 1.1 0 0 1-1.1 1.1h-1.6M5.2 13.5H3.6a1.1 1.1 0 0 1-1.1-1.1v-1.6" /><path d="M5.2 8h5.6" /></S>;
+export const IconCode: React.FC<IconProps> = (p) => <S {...p}><path d="M5.4 4.8 2.2 8l3.2 3.2M10.6 4.8 13.8 8l-3.2 3.2M8.8 3.6 7.2 12.4" /></S>;
 export const IconSpinner: React.FC<IconProps> = ({ className = "h-3.5 w-3.5" }) => (
   <svg viewBox="0 0 16 16" fill="none" className={`animate-spin ${className}`} aria-hidden="true"><circle cx="8" cy="8" r="5.8" stroke="currentColor" strokeOpacity="0.25" strokeWidth="1.6" /><path d="M13.8 8a5.8 5.8 0 0 0-5.8-5.8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
 );

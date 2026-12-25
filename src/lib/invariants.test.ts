@@ -11,6 +11,9 @@ import {
   toggleTaskAtIndex,
 } from "./markdown";
 import { compareNaturalNames, isSubPath, noteStem, reorderList, sortByCustomOrder } from "./utils";
+import { MESSAGES, resolveLocale, type Locale } from "./i18n";
+import { EditorState } from "@codemirror/state";
+import { createLivePreviewExtension, setLiveConfigEffect } from "./livePreview";
 
 const safeWord = fc.stringMatching(/^[A-Za-z0-9_-]{1,16}$/);
 const safeLine = fc.stringMatching(/^[A-Za-z0-9 .,!?+*/=()]{1,40}$/);
@@ -327,6 +330,103 @@ describe("MDown formal invariants & historical bug property tests", () => {
         }
       ),
       { numRuns: 500 }
+    );
+  });
+
+  test("Prop 10: All 5 i18n locales share identical key schemas with non-empty values and deterministic BCP-47 resolution", () => {
+    const locales: Locale[] = ["en", "zh-CN", "zh-TW", "ja", "ko"];
+    const baseKeys = Object.keys(MESSAGES.en).sort();
+
+    for (const loc of locales) {
+      const dict = MESSAGES[loc];
+      expect(Object.keys(dict).sort()).toEqual(baseKeys);
+      for (const k of baseKeys) {
+        const val = dict[k as keyof typeof dict];
+        if (typeof val === "function") {
+          const out = (val as (arg: never) => string)("test" as never);
+          expect(typeof out === "string" && out.trim().length > 0).toBe(true);
+        } else {
+          expect(typeof val === "string" && val.trim().length > 0).toBe(true);
+        }
+      }
+    }
+
+    expect(resolveLocale("system", "zh-Hans-CN")).toBe("zh-CN");
+    expect(resolveLocale("system", "zh-CN")).toBe("zh-CN");
+    expect(resolveLocale("system", "zh-Hant-HK")).toBe("zh-TW");
+    expect(resolveLocale("system", "zh-TW")).toBe("zh-TW");
+    expect(resolveLocale("system", "ja-JP")).toBe("ja");
+    expect(resolveLocale("system", "ko-KR")).toBe("ko");
+    expect(resolveLocale("system", "fr-FR")).toBe("en");
+
+    fc.assert(
+      fc.property(
+        fc.constantFrom("zh-CN", "zh-TW", "en", "ja", "ko"),
+        safeWord,
+        (explicit, sys) => {
+          expect(resolveLocale(explicit, sys)).toBe(explicit);
+        }
+      ),
+      { numRuns: 200 }
+    );
+  });
+
+  test("Prop 11: Typora Live Preview StateField builds monotonic RangeSet decorations without RangeError across arbitrary Markdown, cursor anchors, and Focus modes", () => {
+    const mdNodeArb = fc.oneof(
+      fc.tuple(fc.integer({ min: 1, max: 6 }), safeLine).map(([lvl, t]) => `${"#".repeat(lvl)} ${t} **bold** *em* \`code\``),
+      safeLine.map((t) => `Paragraph with **${t}**, *italic*, ~~strike~~, $E=mc^2$, and [Link](https://example.com).`),
+      safeLine.map((t) => `- [ ] Task item ${t} with \`inline\` and $x_1$`),
+      safeLine.map((t) => `- [x] Completed ${t}`),
+      safeLine.map((t) => `> [!NOTE]\n> Callout ${t}\n> Second line`),
+      safeLine.map((t) => `> Standard quote ${t}`),
+      safeWord.map((w) => `| Col A | Col B |\n| --- | --- |\n| ${w} | **val** |`),
+      safeWord.map((w) => `\`\`\`mermaid\ngraph LR\n  A[${w}] --> B[Done]\n\`\`\``),
+      safeWord.map((w) => `\`\`\`ts\nconst ${w} = 42;\n\`\`\``),
+      safeWord.map((w) => `$$\n\\int_0^1 ${w}\\,dx\n$$`),
+      safeWord.map((w) => `$$${w}^2 + 1 = 0$$`),
+      safeWord.map((w) => `![Caption ${w}](./assets/${w}.png)`),
+      fc.constant("---")
+    );
+
+    fc.assert(
+      fc.property(
+        fc.boolean(),
+        fc.array(mdNodeArb, { minLength: 1, maxLength: 14 }),
+        fc.nat(5000),
+        (withFm, blocks, anchorSeed) => {
+          const doc = (withFm ? "---\ntitle: Live Test\nslides: true\n---\n\n" : "") + blocks.join("\n\n");
+          const anchor = doc.length === 0 ? 0 : anchorSeed % (doc.length + 1);
+          const baseCfg = {
+            enabled: true,
+            focusMode: false,
+            editorFocused: false,
+            noteDir: "/Users/chiloh/Notes",
+            mediaBaseUrl: "http://127.0.0.1:9999/media?token=t",
+            isDark: false,
+          };
+
+          // 1. Unfocused pure reading sheet (100% folded)
+          const stateReading = EditorState.create({
+            doc,
+            selection: { anchor },
+            extensions: [createLivePreviewExtension(baseCfg)],
+          });
+
+          // 2. Focused cursor editing + Paragraph Focus dimming enabled
+          const trFocused = stateReading.update({
+            selection: { anchor },
+            effects: setLiveConfigEffect.of({ ...baseCfg, editorFocused: true, focusMode: true }),
+          });
+          expect(trFocused.state.doc.length).toBe(doc.length);
+
+          // 3. Source Code Mode (Live Preview disabled)
+          const trSource = trFocused.state.update({
+            effects: setLiveConfigEffect.of({ ...baseCfg, enabled: false, editorFocused: true, focusMode: true }),
+          });
+          expect(trSource.state.doc.length).toBe(doc.length);
+        }
+      ),
+      { numRuns: 350 }
     );
   });
 });

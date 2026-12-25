@@ -7,6 +7,9 @@ import { languages } from "@codemirror/language-data";
 import { HighlightStyle, syntaxHighlighting, bracketMatching } from "@codemirror/language";
 import { searchKeymap } from "@codemirror/search";
 import { tags } from "@lezer/highlight";
+import { WorkspaceService } from "../mygo";
+import { createLivePreviewExtension, setLiveConfigEffect, type LivePreviewConfig } from "../lib/livePreview";
+import { useI18n } from "../lib/i18n";
 import { cn } from "../lib/utils";
 import { IconImage, IconPlus, IconSpinner } from "../icons";
 
@@ -28,6 +31,12 @@ interface MarkdownEditorProps {
   uploading?: boolean;
   onScrollRatio?: (ratio: number) => void;
   onTypingActivity?: () => void;
+  livePreview?: boolean;
+  focusParagraph?: boolean;
+  typewriter?: boolean;
+  noteDir?: string;
+  mediaBaseUrl?: string;
+  isDark?: boolean;
   showLineNumbers?: boolean;
   spellcheck?: boolean;
   fontSize?: number;
@@ -37,25 +46,43 @@ interface MarkdownEditorProps {
   centered?: boolean;
 }
 
-interface BlockAction { id: string; label: string; glyph: string; keywords: string; snippet?: string; isUpload?: boolean; }
+interface BlockAction {
+  id: string;
+  labelKey: "blockMedia" | "blockHeading" | "blockTodo" | "blockCode" | "blockTable" | "blockMath" | "blockMermaid" | "blockSlide";
+  glyph: string;
+  keywords: string;
+  snippet?: string;
+  isUpload?: boolean;
+}
 
 const BLOCK_ACTIONS: BlockAction[] = [
-  { id: "media", label: "Image or video…", glyph: "+", keywords: "image photo video upload media", isUpload: true },
-  { id: "h2", label: "Heading", glyph: "H2", keywords: "heading h1 h2 title", snippet: "## " },
-  { id: "todo", label: "Task list", glyph: "[]", keywords: "todo task checkbox", snippet: "- [ ] " },
-  { id: "code", label: "Code block", glyph: "</>", keywords: "code snippet", snippet: "```\n\n```" },
-  { id: "table", label: "Table", glyph: "⊞", keywords: "table grid", snippet: "| Column A | Column B |\n| :--- | :--- |\n|  |  |" },
-  { id: "math", label: "Math formula", glyph: "∑", keywords: "math latex katex formula", snippet: "$$\n\n$$" },
-  { id: "mermaid", label: "Mermaid diagram", glyph: "◇", keywords: "mermaid flowchart diagram", snippet: "```mermaid\nflowchart LR\n    A[Start] --> B[End]\n```" },
-  { id: "slide", label: "Slide divider", glyph: "---", keywords: "slide ppt divider hr", snippet: "---\n\n" },
+  { id: "media", labelKey: "blockMedia", glyph: "+", keywords: "image photo video upload media 图片 视频", isUpload: true },
+  { id: "h2", labelKey: "blockHeading", glyph: "H2", keywords: "heading h1 h2 title 标题", snippet: "## " },
+  { id: "todo", labelKey: "blockTodo", glyph: "[]", keywords: "todo task checkbox 待办", snippet: "- [ ] " },
+  { id: "code", labelKey: "blockCode", glyph: "</>", keywords: "code snippet 代码", snippet: "```\n\n```" },
+  { id: "table", labelKey: "blockTable", glyph: "⊞", keywords: "table grid 表格", snippet: "| Column A | Column B |\n| :--- | :--- |\n|  |  |" },
+  { id: "math", labelKey: "blockMath", glyph: "∑", keywords: "math latex katex formula 公式", snippet: "$$\n\n$$" },
+  { id: "mermaid", labelKey: "blockMermaid", glyph: "◇", keywords: "mermaid flowchart diagram 流程图", snippet: "```mermaid\nflowchart LR\n    A[Start] --> B[End]\n```" },
+  { id: "slide", labelKey: "blockSlide", glyph: "---", keywords: "slide ppt divider hr 幻灯片", snippet: "---\n\n" },
 ];
 
+const WRAP_PAIRS: Record<string, [string, string]> = {
+  "*": ["*", "*"],
+  "_": ["_", "_"],
+  "`": ["`", "`"],
+  "~": ["~~", "~~"],
+  "$": ["$", "$"],
+  "(": ["(", ")"],
+  "[": ["[", "]"],
+  '"': ['"', '"'],
+};
+
 const miaoyanHighlight = HighlightStyle.define([
-  { tag: tags.heading1, fontWeight: "700", fontSize: "1.45em", color: "var(--foreground)" },
-  { tag: tags.heading2, fontWeight: "650", fontSize: "1.24em", color: "var(--foreground)" },
-  { tag: tags.heading3, fontWeight: "600", fontSize: "1.1em", color: "var(--foreground)" },
+  { tag: tags.heading1, fontWeight: "700", color: "var(--foreground)" },
+  { tag: tags.heading2, fontWeight: "650", color: "var(--foreground)" },
+  { tag: tags.heading3, fontWeight: "600", color: "var(--foreground)" },
   { tag: tags.heading, fontWeight: "600", color: "var(--foreground)" },
-  { tag: tags.processingInstruction, color: "color-mix(in oklch, var(--muted-foreground) 55%, transparent)" },
+  { tag: tags.processingInstruction, color: "color-mix(in oklch, var(--primary) 65%, var(--muted-foreground))" },
   { tag: tags.strong, fontWeight: "650", color: "var(--foreground)" },
   { tag: tags.emphasis, fontStyle: "italic" },
   { tag: tags.strikethrough, textDecoration: "line-through", opacity: "0.65" },
@@ -72,21 +99,40 @@ const miaoyanHighlight = HighlightStyle.define([
 function wrapSel(view: EditorView, before: string, after = before) {
   const { from, to } = view.state.selection.main;
   const sel = view.state.sliceDoc(from, to) || "text";
-  view.dispatch({ changes: { from, to, insert: `${before}${sel}${after}` }, selection: { anchor: from + before.length, head: from + before.length + sel.length } });
+  view.dispatch({
+    changes: { from, to, insert: `${before}${sel}${after}` },
+    selection: { anchor: from + before.length, head: from + before.length + sel.length },
+  });
   view.focus();
   return true;
 }
 
 export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(
-  ({ value, onChange, onUploadBlob, onPickUpload, onEscapeBlur, uploading = false, onScrollRatio, onTypingActivity, showLineNumbers = false, spellcheck = false, fontSize = 15.5, lineHeight = 1.82, maxWidth = "920px", editorFont = "sans", centered = false }, ref) => {
+  (
+    {
+      value, onChange, onUploadBlob, onPickUpload, onEscapeBlur, uploading = false,
+      onScrollRatio, onTypingActivity, livePreview = true, focusParagraph = false, typewriter = false,
+      noteDir = "", mediaBaseUrl = "", isDark = false, showLineNumbers = false, spellcheck = false,
+      fontSize = 15.5, lineHeight = 1.82, maxWidth = "920px", editorFont = "sans", centered = true,
+    },
+    ref
+  ) => {
+    const { t } = useI18n();
     const wrapperRef = useRef<HTMLDivElement>(null);
     const hostRef = useRef<HTMLDivElement>(null);
     const viewRef = useRef<EditorView | null>(null);
     const lineNumComp = useRef(new Compartment());
     const spellComp = useRef(new Compartment());
+    const placeholderComp = useRef(new Compartment());
+    const suppressSync = useRef(false);
+    const typewriterRef = useRef(typewriter);
+    typewriterRef.current = typewriter;
+
+    const livePropsRef = useRef({ livePreview, focusParagraph, noteDir, mediaBaseUrl, isDark });
+    livePropsRef.current = { livePreview, focusParagraph, noteDir, mediaBaseUrl, isDark };
+
     const cbRef = useRef({ onChange, onUploadBlob, onPickUpload, onEscapeBlur, onScrollRatio, onTypingActivity });
     cbRef.current = { onChange, onUploadBlob, onPickUpload, onEscapeBlur, onScrollRatio, onTypingActivity };
-    const suppressSync = useRef(false);
 
     const [bubblePos, setBubblePos] = useState<{ x: number; y: number } | null>(null);
     const [emptyBtn, setEmptyBtn] = useState<{ x: number; y: number; pos: number } | null>(null);
@@ -96,10 +142,22 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
 
     const actions = useMemo(() => {
       const q = menu?.query.trim().toLowerCase() ?? "";
-      return q ? BLOCK_ACTIONS.filter((a) => a.label.toLowerCase().includes(q) || a.keywords.includes(q)) : BLOCK_ACTIONS;
-    }, [menu?.query]);
+      return q ? BLOCK_ACTIONS.filter((a) => t[a.labelKey].toLowerCase().includes(q) || a.keywords.includes(q)) : BLOCK_ACTIONS;
+    }, [menu?.query, t]);
     const actionsRef = useRef(actions);
     actionsRef.current = actions;
+
+    const openExternal = (u: string) => { WorkspaceService.openExternal(u).catch(() => {}); };
+
+    const buildCfg = (focused: boolean): LivePreviewConfig => ({
+      enabled: livePropsRef.current.livePreview,
+      focusMode: livePropsRef.current.focusParagraph,
+      editorFocused: focused,
+      noteDir: livePropsRef.current.noteDir,
+      mediaBaseUrl: livePropsRef.current.mediaBaseUrl,
+      isDark: livePropsRef.current.isDark,
+      onOpenExternal: openExternal,
+    });
 
     const runAction = (act: BlockAction) => {
       const m = menuRef.current, view = viewRef.current;
@@ -125,31 +183,75 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
         { key: "ArrowDown", run: () => { const m = menuRef.current, l = actionsRef.current; if (!m || !l.length) return false; setMenu({ ...m, idx: (m.idx + 1) % l.length }); return true; } },
         { key: "ArrowUp", run: () => { const m = menuRef.current, l = actionsRef.current; if (!m || !l.length) return false; setMenu({ ...m, idx: (m.idx - 1 + l.length) % l.length }); return true; } },
         { key: "Enter", run: () => { const m = menuRef.current, l = actionsRef.current; if (!m || !l.length) return false; const c = l[m.idx] ?? l[0]; if (c) runActionRef.current(c); return true; } },
-        { key: "Escape", run: (v) => { if (menuRef.current) { setMenu(null); return true; } v.contentDOM.blur(); cbRef.current.onEscapeBlur?.(); return true; } },
+        {
+          key: "Escape",
+          run: (v) => {
+            if (menuRef.current) { setMenu(null); return true; }
+            setBubblePos(null);
+            setEmptyBtn(null);
+            v.contentDOM.blur();
+            cbRef.current.onEscapeBlur?.();
+            return true;
+          },
+        },
         { key: "Mod-b", run: (v) => wrapSel(v, "**") },
         { key: "Mod-i", run: (v) => wrapSel(v, "*") },
         { key: "Mod-k", run: (v) => wrapSel(v, "[", "](https://)") },
         { key: "Mod-Shift-c", run: (v) => wrapSel(v, "\n```\n", "\n```\n") },
       ]);
 
+      // Smart Typora selection auto-wrapping (*, `, ~, $, (, [, ")
+      const smartWrapHandler = EditorView.inputHandler.of((v, from, to, insert) => {
+        if (from === to) return false;
+        const pair = WRAP_PAIRS[insert];
+        if (!pair) return false;
+        const selected = v.state.sliceDoc(from, to);
+        v.dispatch({
+          changes: { from, to, insert: `${pair[0]}${selected}${pair[1]}` },
+          selection: { anchor: from + pair[0].length, head: from + pair[0].length + selected.length },
+        });
+        return true;
+      });
+
       const view = new EditorView({
         parent: hostRef.current,
         state: EditorState.create({
           doc: value,
           extensions: [
-            navKeys, history(), bracketMatching(), EditorView.lineWrapping,
+            navKeys,
+            smartWrapHandler,
+            history(),
+            bracketMatching(),
+            EditorView.lineWrapping,
             lineNumComp.current.of(showLineNumbers ? lineNumbers() : []),
             spellComp.current.of(EditorView.contentAttributes.of({ spellcheck: spellcheck ? "true" : "false" })),
+            placeholderComp.current.of(placeholder(t.editorPlaceholder)),
             markdown({ base: markdownLanguage, codeLanguages: languages }),
             syntaxHighlighting(miaoyanHighlight),
-            placeholder("Write here, or type / to insert media and blocks."),
+            createLivePreviewExtension(buildCfg(false)),
             keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap, ...searchKeymap]),
             EditorView.updateListener.of((u) => {
+              if (u.focusChanged) {
+                queueMicrotask(() => {
+                  u.view.dispatch({ effects: setLiveConfigEffect.of(buildCfg(u.view.hasFocus)) });
+                });
+              }
               if (u.docChanged) {
                 suppressSync.current = true;
                 cbRef.current.onChange(u.state.doc.toString());
                 cbRef.current.onTypingActivity?.();
                 queueMicrotask(() => { suppressSync.current = false; });
+              }
+              if ((u.docChanged || u.selectionSet) && typewriterRef.current && u.view.hasFocus) {
+                requestAnimationFrame(() => {
+                  const sc = u.view.scrollDOM;
+                  const coords = u.view.coordsAtPos(u.state.selection.main.head);
+                  const scRect = sc.getBoundingClientRect();
+                  if (coords && scRect.height > 0) {
+                    const delta = coords.top - (scRect.top + scRect.height * 0.44);
+                    if (Math.abs(delta) > 26) sc.scrollBy({ top: delta, behavior: "smooth" });
+                  }
+                });
               }
               if (u.selectionSet || u.docChanged || u.focusChanged) {
                 const sel = u.state.selection.main, rect = wrapperRef.current?.getBoundingClientRect();
@@ -177,10 +279,39 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
               }
             }),
             EditorView.domEventHandlers({
-              paste(e) {
+              mousedown(e, v) {
+                // Cmd+Click on live-rendered link opens external URL directly
+                const linkEl = (e.target as HTMLElement).closest(".cm-live-link");
+                if (linkEl && (e.metaKey || e.ctrlKey || !v.hasFocus)) {
+                  const pos = v.posAtDOM(linkEl);
+                  const line = v.state.doc.lineAt(pos);
+                  const m = /\[[^\]\n]+\]\((https?:\/\/[^)\s]+)\)/.exec(line.text);
+                  if (m?.[1]) {
+                    e.preventDefault();
+                    openExternal(m[1]);
+                    return true;
+                  }
+                }
+                return false;
+              },
+              paste(e, v) {
                 for (const it of e.clipboardData?.items ?? []) {
                   const f = it.kind === "file" ? it.getAsFile() : null;
-                  if (f && (f.type.startsWith("image/") || f.type.startsWith("video/"))) { e.preventDefault(); cbRef.current.onUploadBlob?.(f); return true; }
+                  if (f && (f.type.startsWith("image/") || f.type.startsWith("video/"))) {
+                    e.preventDefault(); cbRef.current.onUploadBlob?.(f); return true;
+                  }
+                }
+                // Typora smart URL paste over selected text -> [text](url)
+                const pasted = e.clipboardData?.getData("text/plain")?.trim() ?? "";
+                const sel = v.state.selection.main;
+                if (!sel.empty && /^https?:\/\/\S+$/.test(pasted)) {
+                  const selected = v.state.sliceDoc(sel.from, sel.to);
+                  if (!/^https?:\/\//.test(selected)) {
+                    e.preventDefault();
+                    const insert = `[${selected}](${pasted})`;
+                    v.dispatch({ changes: { from: sel.from, to: sel.to, insert }, selection: { anchor: sel.from + insert.length } });
+                    return true;
+                  }
                 }
                 return false;
               },
@@ -206,18 +337,29 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
+    // Sync live preview / paragraph focus / note media context immediately without resetting scroll or selection
+    useEffect(() => {
+      const v = viewRef.current;
+      if (!v) return;
+      v.dispatch({ effects: setLiveConfigEffect.of(buildCfg(v.hasFocus)) });
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [livePreview, focusParagraph, noteDir, mediaBaseUrl, isDark]);
+
     useEffect(() => {
       const v = viewRef.current;
       if (!v || suppressSync.current) return;
       const cur = v.state.doc.toString();
-      if (cur !== value) v.dispatch({ changes: { from: 0, to: cur.length, insert: value } });
+      if (cur !== value) {
+        v.dispatch({ changes: { from: 0, to: cur.length, insert: value } });
+      }
     }, [value]);
 
     useEffect(() => { viewRef.current?.dispatch({ effects: lineNumComp.current.reconfigure(showLineNumbers ? lineNumbers() : []) }); }, [showLineNumbers]);
     useEffect(() => { viewRef.current?.dispatch({ effects: spellComp.current.reconfigure(EditorView.contentAttributes.of({ spellcheck: spellcheck ? "true" : "false" })) }); }, [spellcheck]);
+    useEffect(() => { viewRef.current?.dispatch({ effects: placeholderComp.current.reconfigure(placeholder(t.editorPlaceholder)) }); }, [t.editorPlaceholder]);
 
     useImperativeHandle(ref, () => ({
-      insertText(t: string) { const v = viewRef.current; if (!v) return; const { from, to } = v.state.selection.main; v.dispatch({ changes: { from, to, insert: t }, selection: { anchor: from + t.length } }); v.focus(); },
+      insertText(txt: string) { const v = viewRef.current; if (!v) return; const { from, to } = v.state.selection.main; v.dispatch({ changes: { from, to, insert: txt }, selection: { anchor: from + txt.length } }); v.focus(); },
       wrapSelection(b: string, a = b) { if (viewRef.current) wrapSel(viewRef.current, b, a); },
       scrollToRatio(r: number) { const sc = viewRef.current?.scrollDOM; if (sc && sc.scrollHeight > sc.clientHeight) sc.scrollTop = r * (sc.scrollHeight - sc.clientHeight); },
       scrollToLine(ln: number) { const v = viewRef.current; if (!v) return; const l = v.state.doc.line(Math.max(1, Math.min(v.state.doc.lines, ln))); v.dispatch({ selection: { anchor: l.from }, effects: EditorView.scrollIntoView(l.from, { y: "start", yMargin: 24 }) }); },
@@ -230,7 +372,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       <div ref={wrapperRef} onMouseDown={(e) => { if (menu && !(e.target as HTMLElement).closest(".mdown-menu")) setMenu(null); }} className="relative h-full w-full overflow-hidden">
         {emptyBtn && !menu && (
           <button
-            type="button" style={{ left: emptyBtn.x, top: emptyBtn.y }} title="Insert media or block (/)"
+            type="button" style={{ left: emptyBtn.x, top: emptyBtn.y }} title={t.insertBlockTip}
             onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); setMenu({ x: emptyBtn.x + 26, y: Math.min((wrapperRef.current?.getBoundingClientRect().height ?? 600) - 250, emptyBtn.y + 24), from: emptyBtn.pos, to: emptyBtn.pos, query: "", idx: 0 }); }}
             className="absolute z-20 inline-flex h-5 w-5 items-center justify-center rounded-full text-muted-foreground/45 hover:bg-accent hover:text-foreground transition cursor-pointer"
           ><IconPlus className="h-3.5 w-3.5" /></button>
@@ -240,7 +382,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
             {actions.map((act, idx) => (
               <button key={act.id} type="button" onMouseEnter={() => setMenu((p) => (p ? { ...p, idx } : null))} onClick={() => runAction(act)} className={cn("flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] cursor-pointer", idx === menu.idx ? "bg-accent text-foreground font-medium" : "text-popover-foreground/85 hover:bg-accent/60")}>
                 {act.isUpload ? <IconImage className="h-3.5 w-3.5 shrink-0 text-primary" /> : <span className="w-4 shrink-0 text-center font-mono text-[11px] text-muted-foreground">{act.glyph}</span>}
-                <span className="truncate">{act.label}</span>
+                <span className="truncate">{t[act.labelKey]}</span>
               </button>
             ))}
           </div>
@@ -252,7 +394,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
             ))}
           </div>
         )}
-        {uploading && <div className="pointer-events-none absolute right-5 top-3 z-20 inline-flex items-center gap-1.5 rounded-full border border-border bg-popover/90 px-3 py-1 text-[11.5px] text-muted-foreground shadow-sm"><IconSpinner className="h-3 w-3 text-primary" /><span>Uploading…</span></div>}
+        {uploading && <div className="pointer-events-none absolute right-5 top-3 z-20 inline-flex items-center gap-1.5 rounded-full border border-border bg-popover/90 px-3 py-1 text-[11.5px] text-muted-foreground shadow-sm"><IconSpinner className="h-3 w-3 text-primary" /><span>{t.uploading}</span></div>}
         <div
           ref={hostRef}
           className={cn("h-full w-full overflow-hidden", centered && "mdown-single-editor")}

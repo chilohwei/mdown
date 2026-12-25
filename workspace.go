@@ -64,6 +64,9 @@ var (
 	metaCache   = map[string]cachedNote{}
 	mdImageRe   = regexp.MustCompile(`!\[[^\]]*\]\([^)]+\)|<img\b|<video\b`)
 	slideSepRe  = regexp.MustCompile(`(?m)^---\s*$`)
+	slideDirRe  = regexp.MustCompile(`(?i)<!--\s*(?:slide|layout:|note:)`)
+	slideFmRe   = regexp.MustCompile(`(?im)^(?:marp|slides|ppt)\s*:\s*true\s*$|^type\s*:\s*(?:slide|slides|ppt)\s*$`)
+	slideOffRe  = regexp.MustCompile(`(?im)^(?:marp|slides|ppt)\s*:\s*false\s*$`)
 	headingRe   = regexp.MustCompile(`(?m)^#\s+(.+)$`)
 	yamlKeyRe   = regexp.MustCompile(`^[A-Za-z0-9_-]+\s*:`)
 )
@@ -134,7 +137,10 @@ func (WorkspaceService) GetWorkspace() (WorkspaceState, error) {
 
 func (WorkspaceService) PickFolder() (string, error) {
 	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
-		Parent: getMainWindow(), Title: "Choose a Markdown Folder", ButtonLabel: "Open Folder", Directory: true, CreateDirectories: true,
+		Parent:      getMainWindow(),
+		Title:       trDialog("Choose a Markdown Folder", "选择 Markdown 文件夹", "選擇 Markdown 資料夾", "Markdown フォルダを選択", "Markdown 폴더 선택"),
+		ButtonLabel: trDialog("Open Folder", "打开文件夹", "開啟資料夾", "フォルダを開く", "폴더 열기"),
+		Directory:   true, CreateDirectories: true,
 	})
 	if err != nil || len(paths) == 0 {
 		return "", err
@@ -391,9 +397,11 @@ func (WorkspaceService) ExportPDF(notePath, title string) (string, error) {
 	}
 	defaultDir := filepath.Dir(filepath.Clean(notePath))
 	dest, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
-		Parent: win, Title: "Export as PDF", ButtonLabel: "Export PDF",
+		Parent:      win,
+		Title:       trDialog("Export as PDF", "导出为 PDF", "匯出為 PDF", "PDF として書き出す", "PDF로 내보내기"),
+		ButtonLabel: trDialog("Export PDF", "导出 PDF", "匯出 PDF", "書き出す", "내보내기"),
 		DefaultPath: filepath.Join(defaultDir, stem+".pdf"), CreateDirectories: true,
-		Filters: []mygo.FileFilter{{Name: "PDF Document", Extensions: []string{"pdf"}}},
+		Filters: []mygo.FileFilter{{Name: "PDF", Extensions: []string{"pdf"}}},
 	})
 	if err != nil || dest == "" {
 		return "", err
@@ -417,9 +425,11 @@ func (WorkspaceService) ExportHTML(notePath, title, htmlContent string) (string,
 	openFileMu.Unlock()
 	stem := sanitizeFileName(title)
 	dest, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
-		Parent: win, Title: "Export as HTML", ButtonLabel: "Export HTML",
+		Parent:      win,
+		Title:       trDialog("Export as HTML", "导出为 HTML", "匯出為 HTML", "HTML として書き出す", "HTML로 내보내기"),
+		ButtonLabel: trDialog("Export HTML", "导出 HTML", "匯出 HTML", "書き出す", "내보내기"),
 		DefaultPath: filepath.Join(filepath.Dir(filepath.Clean(notePath)), stem+".html"), CreateDirectories: true,
-		Filters: []mygo.FileFilter{{Name: "HTML Document", Extensions: []string{"html"}}},
+		Filters: []mygo.FileFilter{{Name: "HTML", Extensions: []string{"html"}}},
 	})
 	if err != nil || dest == "" {
 		return "", err
@@ -583,9 +593,53 @@ func parseNoteMeta(fullPath, root, content string, modTime time.Time) NoteMeta {
 		Path: fullPath, Name: fileName, Title: title, Excerpt: buildExcerpt(body),
 		FolderPath: folderPath, FolderName: filepath.Base(folderPath), RootFolder: root, RelPath: rel,
 		ModTime: modTime.UnixMilli(), WordCount: countWords(body),
-		HasPPT:   len(slideSepRe.FindAllString(body, -1)) >= 2 || strings.Contains(strings.ToLower(content), "<!-- slide"),
+		HasPPT:   detectSlideDeck(content, body),
 		HasMedia: mdImageRe.MatchString(body),
 	}
+}
+
+func detectSlideDeck(rawContent, body string) bool {
+	if slideOffRe.MatchString(rawContent) {
+		return false
+	}
+	if slideFmRe.MatchString(rawContent) || slideDirRe.MatchString(rawContent) {
+		return true
+	}
+	sc := bufio.NewScanner(strings.NewReader(body))
+	inFence, dividers, curLines, totalLines, headingSlides, slides := false, 0, 0, 0, 0, 0
+	firstLineHeading := false
+	flushSlide := func() {
+		if curLines > 0 {
+			slides++
+			if firstLineHeading {
+				headingSlides++
+			}
+		}
+		curLines, firstLineHeading = 0, false
+	}
+	for sc.Scan() {
+		t := strings.TrimSpace(sc.Text())
+		if strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~") {
+			inFence = !inFence
+			curLines++
+			totalLines++
+			continue
+		}
+		if !inFence && t == "---" {
+			dividers++
+			flushSlide()
+			continue
+		}
+		if t != "" {
+			if curLines == 0 && strings.HasPrefix(t, "#") {
+				firstLineHeading = true
+			}
+			curLines++
+			totalLines++
+		}
+	}
+	flushSlide()
+	return dividers >= 3 && slides >= 4 && totalLines <= slides*14 && headingSlides*4 >= slides*3
 }
 
 func parseFrontmatterTitle(content string) (string, string) {

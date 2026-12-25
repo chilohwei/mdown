@@ -44,10 +44,13 @@ var slugRe = regexp.MustCompile(`[^a-zA-Z0-9._-]+`)
 
 func (u UploadService) PickAndUploadAttachment(notePath string) ([]UploadResult, error) {
 	paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
-		Title: "Upload Image or Video Attachment", ButtonLabel: "Upload", Multiple: true,
+		Parent:      getMainWindow(),
+		Title:       trDialog("Upload Image or Video Attachment", "上传图片或视频附件", "上傳圖片或影片附件", "画像・動画をアップロード", "이미지 또는 비디오 업로드"),
+		ButtonLabel: trDialog("Upload", "上传", "上傳", "アップロード", "업로드"),
+		Multiple:    true,
 		Filters: []mygo.FileFilter{
 			{Name: "Media", Extensions: []string{"png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "mp4", "webm", "mov", "m4v", "mp3", "wav", "pdf"}},
-			{Name: "All Files", Extensions: []string{"*"}},
+			{Name: "All", Extensions: []string{"*"}},
 		},
 	})
 	if err != nil || len(paths) == 0 {

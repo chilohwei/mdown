@@ -46,13 +46,23 @@ export function reorderList(list: readonly string[], dragged: string, target: st
   return [...without.slice(0, insertAt), dragged, ...without.slice(insertAt)];
 }
 
-export function formatRelativeTime(ms: number): string {
-  const sec = Math.floor((Date.now() - ms) / 1000);
-  if (sec < 60) return "Just now";
-  const min = Math.floor(sec / 60);
-  if (min < 60) return `${min}m ago`;
-  const hr = Math.floor(min / 60);
-  if (hr < 24) return `${hr}h ago`;
-  const days = Math.floor(hr / 24);
-  return days < 7 ? `${days}d ago` : new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+export function formatRelativeTime(ms: number, locale = "en"): string {
+  const sec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+  if (sec < 60) {
+    if (locale === "zh-CN") return "刚刚";
+    if (locale === "zh-TW") return "剛剛";
+    if (locale === "ja") return "たった今";
+    if (locale === "ko") return "방금";
+    return "Just now";
+  }
+  try {
+    const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "always", style: "short" });
+    const min = Math.floor(sec / 60);
+    if (min < 60) return rtf.format(-min, "minute");
+    const hr = Math.floor(min / 60);
+    if (hr < 24) return rtf.format(-hr, "hour");
+    const days = Math.floor(hr / 24);
+    if (days < 7) return rtf.format(-days, "day");
+  } catch { /* fallback below */ }
+  return new Date(ms).toLocaleDateString(locale, { month: "short", day: "numeric" });
 }

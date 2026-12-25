@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { WorkspaceService, type FolderNode, type NoteMeta, type WorkspaceState } from "../mygo";
-import { cn, compareNaturalNames, formatRelativeTime, isSubPath, noteStem, reorderList, sortByCustomOrder } from "../lib/utils";
+import { useI18n } from "../lib/i18n";
+import { cn, formatRelativeTime, isSubPath, noteStem, reorderList, sortByCustomOrder } from "../lib/utils";
 import {
   IconChevronDown, IconChevronRight, IconClose, IconCompose, IconDoc, IconExternal,
   IconFolder, IconFolderOpen, IconFolderPlus, IconMore, IconPlus, IconSearch,
@@ -47,6 +48,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   folders, notes, sortOrders = {}, selectedNotePath, activeFolderPath, onSelectFolder, onSelectNote,
   onFocusEditor, onCreateNote, onWorkspaceSync, onCollapseSidebar, onOpenSettings, onError,
 }) => {
+  const { locale, t } = useI18n();
   const [searchQuery, setSearchQuery] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [creatingParent, setCreatingParent] = useState<string | null>(null);
@@ -361,14 +363,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
       x: Math.min(e.clientX, window.innerWidth - 190),
       y: Math.min(e.clientY, window.innerHeight - 195),
       items: [
-        { label: "Rename…", icon: <IconCompose className="h-3.5 w-3.5" />, fn: () => startRename("note", note.path, stem) },
+        { label: t.renameMenu, icon: <IconCompose className="h-3.5 w-3.5" />, fn: () => startRename("note", note.path, stem) },
         {
-          label: "Duplicate", icon: <IconDoc className="h-3.5 w-3.5" />,
+          label: t.duplicateMenu, icon: <IconDoc className="h-3.5 w-3.5" />,
           fn: () => WorkspaceService.duplicateNote(note.path).then((dup) => onWorkspaceSync(undefined, dup.path)).catch((err) => onError(String(err))),
         },
-        { label: "Reveal in Finder", icon: <IconExternal className="h-3.5 w-3.5" />, fn: () => WorkspaceService.revealInFinder(note.path) },
+        { label: t.revealInFinder, icon: <IconExternal className="h-3.5 w-3.5" />, fn: () => WorkspaceService.revealInFinder(note.path) },
         {
-          label: "Move to Trash", icon: <IconTrash className="h-3.5 w-3.5" />, danger: true, divider: true,
+          label: t.moveToTrash, icon: <IconTrash className="h-3.5 w-3.5" />, danger: true, divider: true,
           fn: () => WorkspaceService.deleteNote(note.path).then(() => onWorkspaceSync(undefined, selectedNotePath === note.path ? null : selectedNotePath)).catch((err) => onError(String(err))),
         },
       ],
@@ -379,30 +381,30 @@ export const Sidebar: React.FC<SidebarProps> = ({
     e.preventDefault(); e.stopPropagation();
     const hasCustomOrder = Boolean(sortOrders[node.path]?.length);
     const items: MenuItem[] = [
-      { label: "New note", icon: <IconPlus className="h-3.5 w-3.5" />, fn: () => { onSelectFolder(node.path); setExpanded((p) => ({ ...p, [node.path]: true })); onCreateNote(node.path); } },
-      { label: "New subfolder…", icon: <IconFolderPlus className="h-3.5 w-3.5" />, fn: () => { onSelectFolder(node.path); startCreateSubfolder(node.path); } },
+      { label: t.newNote, icon: <IconPlus className="h-3.5 w-3.5" />, fn: () => { onSelectFolder(node.path); setExpanded((p) => ({ ...p, [node.path]: true })); onCreateNote(node.path); } },
+      { label: t.newSubfolderMenu, icon: <IconFolderPlus className="h-3.5 w-3.5" />, fn: () => { onSelectFolder(node.path); startCreateSubfolder(node.path); } },
     ];
     if (!node.isRoot) {
-      items.push({ label: "Rename…", icon: <IconCompose className="h-3.5 w-3.5" />, fn: () => startRename("folder", node.path, node.name) });
+      items.push({ label: t.renameMenu, icon: <IconCompose className="h-3.5 w-3.5" />, fn: () => startRename("folder", node.path, node.name) });
     }
     if (hasCustomOrder) {
       items.push({
-        label: "Reset sort order", icon: <IconSliders className="h-3.5 w-3.5" />,
+        label: t.resetSortMenu, icon: <IconSliders className="h-3.5 w-3.5" />,
         fn: () => WorkspaceService.resetFolderOrder(node.path).then((ws) => onWorkspaceSync(ws)).catch((err) => onError(String(err))),
       });
     }
-    items.push({ label: "Reveal in Finder", icon: <IconExternal className="h-3.5 w-3.5" />, fn: () => WorkspaceService.revealInFinder(node.path) });
+    items.push({ label: t.revealInFinder, icon: <IconExternal className="h-3.5 w-3.5" />, fn: () => WorkspaceService.revealInFinder(node.path) });
     items.push(
       node.isRoot
         ? {
-            label: "Remove from sidebar", icon: <IconClose className="h-3.5 w-3.5" />, danger: true, divider: true,
+            label: t.removeFromSidebar, icon: <IconClose className="h-3.5 w-3.5" />, danger: true, divider: true,
             fn: () => WorkspaceService.removeFolder(node.path).then((ws) => {
               if (isSubPath(activeFolderPath, node.path)) onSelectFolder(ws.folders[0]?.path ?? "");
               return onWorkspaceSync(ws, selectedNotePath && isSubPath(selectedNotePath, node.path) ? null : selectedNotePath);
             }).catch((err) => onError(String(err))),
           }
         : {
-            label: "Move to Trash", icon: <IconTrash className="h-3.5 w-3.5" />, danger: true, divider: true,
+            label: t.moveToTrash, icon: <IconTrash className="h-3.5 w-3.5" />, danger: true, divider: true,
             fn: () => WorkspaceService.deleteFolder(node.path).then((ws) => {
               if (isSubPath(activeFolderPath, node.path)) onSelectFolder(ws.folders[0]?.path ?? "");
               return onWorkspaceSync(ws, selectedNotePath && isSubPath(selectedNotePath, node.path) ? null : selectedNotePath);
@@ -524,13 +526,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
         {showExcerpt ? (
           <p className="mt-0.5 truncate pl-[22.5px] text-[11px] font-normal text-muted-foreground/65">
-            {note.folderName} · {formatRelativeTime(note.modTime)}{note.excerpt ? ` · ${note.excerpt}` : ""}
+            {note.folderName} · {formatRelativeTime(note.modTime, locale)}{note.excerpt ? ` · ${note.excerpt}` : ""}
           </p>
         ) : !isRen && (
           <button
             type="button"
             onClick={(e) => openNoteMenu(e, note)}
-            title="Actions"
+            title={t.actionsTip}
             className="hidden group-hover:inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-black/[0.06] dark:hover:bg-white/[0.08] hover:text-foreground cursor-pointer"
           >
             <IconMore className="h-3.5 w-3.5" />
@@ -656,7 +658,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <button
                 type="button"
                 onClick={(e) => { e.stopPropagation(); onSelectFolder(node.path); setExpanded((p) => ({ ...p, [node.path]: true })); onCreateNote(node.path); }}
-                title="New note in folder"
+                title={t.newNoteInFolderTip}
                 className="hidden group-hover:inline-flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:bg-black/[0.06] dark:hover:bg-white/[0.08] hover:text-foreground cursor-pointer"
               >
                 <IconPlus className="h-3 w-3" />
@@ -664,7 +666,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <button
                 type="button"
                 onClick={(e) => openFolderMenu(e, node)}
-                title="Folder actions"
+                title={t.actionsTip}
                 className="hidden group-hover:inline-flex h-5 w-5 -mr-0.5 items-center justify-center rounded text-muted-foreground hover:bg-black/[0.06] dark:hover:bg-white/[0.08] hover:text-foreground cursor-pointer"
               >
                 <IconMore className="h-3.5 w-3.5" />
@@ -683,7 +685,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   autoFocus
                   value={newFolder}
                   onChange={(e) => setNewFolder(e.target.value)}
-                  placeholder="Subfolder name"
+                  placeholder={t.subfolderPlaceholder}
                   onBlur={() => finishCreateFolder(false)}
                   onKeyDown={(e) => {
                     e.stopPropagation();
@@ -719,7 +721,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <button
             type="button"
             onClick={() => { if (!resolvedTargetFolder) addLocalFolder(); else onCreateNote(resolvedTargetFolder); }}
-            title="New note (⌘N)"
+            title={t.newNoteTip}
             className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground/80 hover:bg-sidebar-accent hover:text-foreground cursor-pointer"
           >
             <IconCompose />
@@ -727,12 +729,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <button
             type="button"
             onClick={() => { if (!resolvedTargetFolder) addLocalFolder(); else startCreateSubfolder(resolvedTargetFolder); }}
-            title="New subfolder"
+            title={t.newSubfolder}
             className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground/80 hover:bg-sidebar-accent hover:text-foreground cursor-pointer"
           >
             <IconFolderPlus />
           </button>
-          <button type="button" onClick={onCollapseSidebar} title="Hide sidebar (⌘\)" className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground/80 hover:bg-sidebar-accent hover:text-foreground cursor-pointer">
+          <button type="button" onClick={onCollapseSidebar} title={t.hideSidebar} className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground/80 hover:bg-sidebar-accent hover:text-foreground cursor-pointer">
             <IconSidebar />
           </button>
         </div>
@@ -741,7 +743,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <div className="px-2 pb-2">
         <div className="relative flex h-[28px] items-center rounded-md bg-black/[0.042] dark:bg-white/[0.06] px-2 focus-within:bg-card focus-within:ring-1 focus-within:ring-primary/35 transition">
           <IconSearch className="h-[14px] w-[14px] shrink-0 text-muted-foreground/60" />
-          <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search files" className="h-full w-full bg-transparent pl-2 pr-5 text-[12.5px] text-foreground placeholder:text-muted-foreground/55 focus:outline-none select-text" />
+          <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder={t.searchPlaceholder} className="h-full w-full bg-transparent pl-2 pr-5 text-[12.5px] text-foreground placeholder:text-muted-foreground/55 focus:outline-none select-text" />
           {searchQuery && <button type="button" onClick={() => setSearchQuery("")} className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground cursor-pointer"><IconClose className="h-3 w-3" /></button>}
         </div>
       </div>
@@ -749,16 +751,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <div ref={treeRef} tabIndex={0} onKeyDown={handleTreeKeyDown} className="flex-1 overflow-y-auto px-2 pb-3 space-y-0.5 outline-none">
         {searchResults ? (
           searchResults.length === 0 ? (
-            <div className="py-12 text-center text-xs text-muted-foreground/65">No matching files</div>
+            <div className="py-12 text-center text-xs text-muted-foreground/65">{t.noMatchingFiles}</div>
           ) : (
             searchResults.map((n) => renderNote(n, 0, true))
           )
         ) : folders.length === 0 ? (
           <div className="px-2 py-8 text-center space-y-2.5">
-            <p className="text-xs text-muted-foreground/70">No folders open</p>
+            <p className="text-xs text-muted-foreground/70">{t.noFoldersOpen}</p>
             <button type="button" onClick={addLocalFolder} className="inline-flex h-7 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:opacity-90 cursor-pointer">
               <IconFolderPlus className="h-3.5 w-3.5" />
-              <span>Open folder…</span>
+              <span>{t.openFolderBtn}</span>
             </button>
           </div>
         ) : (
@@ -767,11 +769,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       <div className="flex h-10 shrink-0 items-center justify-between border-t border-sidebar-border/45 px-2 text-muted-foreground/75">
-        <button type="button" onClick={addLocalFolder} title="Mount local folder" className="inline-flex h-7 items-center gap-2 rounded-md px-2 text-[12px] text-muted-foreground/80 hover:bg-sidebar-accent hover:text-foreground transition-colors cursor-pointer">
+        <button type="button" onClick={addLocalFolder} title={t.mountFolderTip} className="inline-flex h-7 items-center gap-2 rounded-md px-2 text-[12px] text-muted-foreground/80 hover:bg-sidebar-accent hover:text-foreground transition-colors cursor-pointer">
           <IconFolderOpen className="h-[14.5px] w-[14.5px] shrink-0" />
-          <span>Open folder</span>
+          <span>{t.openFolderFooter}</span>
         </button>
-        <button type="button" onClick={onOpenSettings} title="Settings (⌘,)" className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground/80 hover:bg-sidebar-accent hover:text-foreground transition-colors cursor-pointer">
+        <button type="button" onClick={onOpenSettings} title={t.settingsTip} className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground/80 hover:bg-sidebar-accent hover:text-foreground transition-colors cursor-pointer">
           <IconSliders className="h-[14.5px] w-[14.5px]" />
         </button>
       </div>

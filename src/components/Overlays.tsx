@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { parseSlides, type HeadingItem } from "../lib/markdown";
 import { MarkdownPreview } from "./MarkdownPreview";
+import { useI18n } from "../lib/i18n";
 import { cn } from "../lib/utils";
 import {
   IconChevronLeft, IconChevronRight, IconClose, IconDoc, IconExpand, IconGrid,
@@ -15,6 +16,7 @@ export const MDownLogo: React.FC<{ size?: number; className?: string }> = ({ siz
 );
 
 export const FloatingTOC: React.FC<{ headings: HeadingItem[]; activeId?: string; onSelect: (h: HeadingItem) => void }> = ({ headings, activeId, onSelect }) => {
+  const { t } = useI18n();
   const [hovered, setHovered] = useState(false);
   if (headings.length < 2) return null;
   return (
@@ -27,7 +29,7 @@ export const FloatingTOC: React.FC<{ headings: HeadingItem[]; activeId?: string;
       </div>
       {hovered && (
         <div className="md-modal-in absolute right-2 max-h-[60vh] w-52 overflow-y-auto rounded-xl border border-border/80 bg-popover/95 p-2 shadow-xl backdrop-blur-md">
-          <div className="mb-1 px-2 text-[10px] font-medium uppercase tracking-wider text-muted-foreground/60">Contents</div>
+          <div className="mb-1 px-2 text-[10px] font-medium uppercase tracking-wider text-muted-foreground/60">{t.tocTitle}</div>
           <nav className="space-y-0.5">
             {headings.map((h, i) => (
               <button key={`${h.id}-${i}`} type="button" onClick={() => onSelect(h)} style={{ paddingLeft: `${8 + (h.level - 1) * 10}px` }} className={cn("block w-full truncate rounded-md py-1 pr-2 text-left text-[12px] cursor-pointer", activeId === h.id ? "bg-primary/12 text-primary font-medium" : "text-muted-foreground hover:bg-accent hover:text-foreground")}>{h.text}</button>
@@ -42,6 +44,7 @@ export const FloatingTOC: React.FC<{ headings: HeadingItem[]; activeId?: string;
 export const PPTMode: React.FC<{
   open: boolean; title: string; markdown: string; noteDir: string; mediaBaseUrl: string; isDark: boolean; onClose: () => void;
 }> = ({ open, title, markdown, noteDir, mediaBaseUrl, isDark, onClose }) => {
+  const { t } = useI18n();
   const slides = useMemo(() => parseSlides(markdown), [markdown]);
   const [current, setCurrent] = useState(0);
   const [showOverview, setShowOverview] = useState(false);
@@ -76,10 +79,10 @@ export const PPTMode: React.FC<{
       <div className="flex items-center justify-between px-6 py-3 text-xs text-muted-foreground opacity-0 hover:opacity-100 group-hover/ppt:opacity-100 transition-opacity">
         <span className="font-medium text-muted-foreground/75">{title}</span>
         <div className="flex items-center gap-1">
-          <button type="button" onClick={() => setShowOverview((v) => !v)} title="Slide grid (G)" className={cn("inline-flex h-7 w-7 items-center justify-center rounded-md cursor-pointer", showOverview ? "bg-accent text-foreground" : "hover:bg-accent")}><IconGrid className="h-3.5 w-3.5" /></button>
-          <button type="button" onClick={() => setShowNotes((v) => !v)} title="Speaker notes (S)" className={cn("inline-flex h-7 w-7 items-center justify-center rounded-md cursor-pointer", showNotes ? "bg-accent text-foreground" : "hover:bg-accent")}><IconDoc className="h-3.5 w-3.5" /></button>
-          <button type="button" onClick={toggleFs} title="Fullscreen (F)" className="inline-flex h-7 w-7 items-center justify-center rounded-md hover:bg-accent cursor-pointer"><IconExpand className="h-3.5 w-3.5" /></button>
-          <button type="button" onClick={onClose} title="Exit (Esc)" className="inline-flex h-7 w-7 items-center justify-center rounded-md hover:bg-accent cursor-pointer"><IconClose className="h-3.5 w-3.5" /></button>
+          <button type="button" onClick={() => setShowOverview((v) => !v)} title={t.slideGridTip} className={cn("inline-flex h-7 w-7 items-center justify-center rounded-md cursor-pointer", showOverview ? "bg-accent text-foreground" : "hover:bg-accent")}><IconGrid className="h-3.5 w-3.5" /></button>
+          <button type="button" onClick={() => setShowNotes((v) => !v)} title={t.speakerNotesTip} className={cn("inline-flex h-7 w-7 items-center justify-center rounded-md cursor-pointer", showNotes ? "bg-accent text-foreground" : "hover:bg-accent")}><IconDoc className="h-3.5 w-3.5" /></button>
+          <button type="button" onClick={toggleFs} title={t.fullscreenTip} className="inline-flex h-7 w-7 items-center justify-center rounded-md hover:bg-accent cursor-pointer"><IconExpand className="h-3.5 w-3.5" /></button>
+          <button type="button" onClick={onClose} title={t.exitTip} className="inline-flex h-7 w-7 items-center justify-center rounded-md hover:bg-accent cursor-pointer"><IconClose className="h-3.5 w-3.5" /></button>
         </div>
       </div>
       <div className="relative flex-1 overflow-hidden px-10 pb-6 flex items-center justify-center">
@@ -98,7 +101,7 @@ export const PPTMode: React.FC<{
           </div>
         )}
       </div>
-      {showNotes && slide && <div className="mx-auto mb-3 w-full max-w-2xl rounded-lg border border-border/70 bg-background/80 px-4 py-2 text-xs text-muted-foreground">{slide.note || "No speaker notes on this slide."}</div>}
+      {showNotes && slide && <div className="mx-auto mb-3 w-full max-w-2xl rounded-lg border border-border/70 bg-background/80 px-4 py-2 text-xs text-muted-foreground">{slide.note || t.noSpeakerNotes}</div>}
       <div className="flex items-center justify-center gap-2 pb-4 text-xs text-muted-foreground/60">
         <button type="button" onClick={() => goTo(current - 1)} disabled={current === 0} className="inline-flex h-6 w-6 items-center justify-center rounded hover:bg-accent disabled:opacity-25 cursor-pointer"><IconChevronLeft className="h-3.5 w-3.5" /></button>
         <span className="tabular-nums text-[11.5px]">{current + 1} / {slides.length}</span>
