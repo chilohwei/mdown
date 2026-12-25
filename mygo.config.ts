@@ -33,6 +33,9 @@ export default defineConfig({
   ],
   macos: {
     signingIdentity: detectSigningIdentity(),
+    ...(process.env.MDOWN_NOTARY_PROFILE
+      ? { notarize: { keychainProfile: process.env.MDOWN_NOTARY_PROFILE } }
+      : {}),
     extensions: [{ path: "build/MDownQuickLook.appex" }],
     infoPlist: {
       CFBundleDocumentTypes: [

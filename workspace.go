@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -98,8 +97,8 @@ func isRootFolder(clean string, roots []string) bool {
 type WorkspaceService struct{}
 
 func (WorkspaceService) ConsumePendingOpenFile() (string, error) { return popPendingOpenFile(), nil }
-func (WorkspaceService) RevealInFinder(p string) error           { return exec.Command("open", "-R", filepath.Clean(p)).Start() }
-func (WorkspaceService) OpenExternal(u string) error             { return exec.Command("open", u).Start() }
+func (WorkspaceService) RevealInFinder(p string) error           { return revealPathInFileManager(p) }
+func (WorkspaceService) OpenExternal(u string) error             { return openExternalURL(u) }
 
 func getMainWindow() *mygo.Window {
 	openFileMu.Lock()
