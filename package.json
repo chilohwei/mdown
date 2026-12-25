@@ -1,5 +1,31 @@
 {
   "name": "mdown",
+  "version": "0.1.0",
+  "description": "Native macOS Markdown studio with Typora-style Live Preview, Finder Spacebar QuickLook, and contextual PPT slide presenter.",
+  "license": "MIT",
+  "author": "Chiloh Wei <chilohwei@gmail.com>",
+  "homepage": "https://github.com/chilohwei/mdown#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/chilohwei/mdown.git"
+  },
+  "bugs": {
+    "url": "https://github.com/chilohwei/mdown/issues"
+  },
+  "keywords": [
+    "markdown",
+    "macos",
+    "quicklook",
+    "live-preview",
+    "typora",
+    "miaoyan",
+    "mygo",
+    "codemirror",
+    "katex",
+    "mermaid",
+    "slides",
+    "ppt"
+  ],
   "private": true,
   "type": "module",
   "scripts": {
